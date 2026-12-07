@@ -1,0 +1,32 @@
+# Medical datasets and downloads
+raw/
+downloads/
+*.nii
+*.nii.gz
+*.zip
+*.z01
+*.z02
+*.z03
+*.z04
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# HPC jobs
+slurm-*.out
+*.err
+*.log
+
+# macOS and editors
+.DS_Store
+.vscode/
+
+# Large/generated results
+results/*.csv
+
+# Temporary and HPC-generated files
+.gitignore.save
+dataset_qc.o*
+results/dataset_qc_*/
