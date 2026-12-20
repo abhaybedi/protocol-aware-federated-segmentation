@@ -1,0 +1,12 @@
+name: fedlen-boundary
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - cupy=13
+  - cuda-version=12.4
+  - pytorch
+  - numpy
+  - scipy
+  - nibabel
+  - matplotlib-base
