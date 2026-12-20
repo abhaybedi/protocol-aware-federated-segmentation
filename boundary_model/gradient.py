@@ -28,31 +28,38 @@ def soft_loss(scan, rho, epsilon):
     return 1 - 2 * mass(positives) / (mass(all_voxels) + total)
 
 
-def fit(scans, args, bounds, out):
-    rho = torch.nn.Parameter(torch.zeros((), dtype=torch.float64))
-    optimizer = torch.optim.Adam([rho], lr=args.lr)
+def fit(scans, args, bounds, out, *, diameter=False):
+    initial = args.cutoff if diameter else 0.
+    name = "cutoff_mm" if diameter else "rho_mm"
+    device = scans[0][0][0].device
+    parameter = torch.nn.Parameter(torch.tensor(initial, dtype=torch.float64, device=device))
+    optimizer = torch.optim.Adam([parameter], lr=args.lr)
     best = float("inf")
     with (out / "training.csv").open("w", newline="") as file:
         writer = csv.writer(file)
-        writer.writerow(["epoch", "loss", "rho_mm"])
+        writer.writerow(["epoch", "loss", name])
         # Score initialization and every updated parameter, including the last.
         for epoch in range(args.epochs + 1):
             optimizer.zero_grad()
-            loss = torch.stack([soft_loss(scan, rho, args.epsilon) for scan in scans]).mean()
-            value, offset = loss.item(), rho.item()
+            shift = -parameter if diameter else parameter
+            loss = torch.stack([soft_loss(scan, shift, args.epsilon) for scan in scans]).mean()
+            value, current = loss.item(), parameter.item()
             if not torch.isfinite(loss):
                 raise ValueError("Non-finite training loss")
-            writer.writerow([epoch, value, offset])
+            writer.writerow([epoch, value, current])
             file.flush()
-            print(f"epoch={epoch} loss={value:.8f} rho={offset:+.6f} mm", flush=True)
+            print(f"epoch={epoch} loss={value:.8f} {name}={current:+.6f}", flush=True)
             if value < best:
                 best = value
-                checkpoint = dict(epoch=epoch, train_loss=value, offset_mm=offset,
+                checkpoint = dict(epoch=epoch, train_loss=value, offset_mm=0. if diameter else current,
                                   epsilon_mm=args.epsilon, lr=args.lr)
+                if diameter:
+                    checkpoint.update(cutoff_mm=current, bounds_mm=args.bounds, initial_mm=initial,
+                                      at_bound=current in bounds)
                 (out / "model.json").write_text(json.dumps(checkpoint, indent=2))
             if epoch < args.epochs:
                 loss.backward()
                 optimizer.step()
                 with torch.no_grad():
-                    rho.clamp_(*bounds)
+                    parameter.clamp_(*bounds)
     return checkpoint

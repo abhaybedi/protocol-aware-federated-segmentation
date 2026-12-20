@@ -120,15 +120,33 @@ def overlay(rows, offset, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="Run 2 train and 2 validation cases")
-    parser.add_argument("--mode", choices=["grid", "gradient"], default="grid")
+    parser.add_argument("--mode", choices=["grid", "gradient", "diameter-only"], default="grid")
     parser.add_argument("--cpu", action="store_true", help="Use NumPy and SciPy for masks")
     parser.add_argument("--epsilon", type=float, default=0.2, help="Sigmoid width in mm")
     parser.add_argument("--lr", type=float, default=0.05)
     parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument("--cutoff", type=float, default=1.0, help="Initial diameter cutoff in mm")
+    parser.add_argument("--bounds", type=float, nargs=2, default=(0., 4.), metavar=("MIN", "MAX"))
     args = parser.parse_args()
     if args.epochs < 1 or not all(np.isfinite(x) and x > 0 for x in (args.lr, args.epsilon)):
         parser.error("epochs, lr and epsilon must be positive and finite")
     smoke = args.smoke
+    train = read_split(ROOT, "train")
+    val = read_split(ROOT, "val")
+    if smoke:
+        train, val = train[:2], val[:2]
+    parent = ROOT / "results" / "boundary_model"
+    parent.mkdir(parents=True, exist_ok=True)
+    prefix = "smoke" if smoke else "full"
+    out = Path(mkdtemp(prefix=f"{prefix}_{os.getenv('SLURM_JOB_ID', 'local')}_", dir=parent))
+    if args.mode == "diameter-only":
+        from diameter import run
+        low, high = args.bounds
+        if not (0 <= low <= args.cutoff <= high < np.inf and low < high):
+            parser.error("Expected finite 0 <= MIN <= cutoff <= MAX and MIN < MAX")
+        print(f"Output: {out}", flush=True)
+        return run(ROOT, train, val, args, out)
+
     global xp, asnumpy, distance_transform_edt
     if args.cpu:
         from scipy.ndimage import distance_transform_edt
@@ -138,14 +156,6 @@ def main():
         from cupy import asnumpy
         from cupyx.scipy.ndimage import distance_transform_edt
         gpu = xp.cuda.runtime.getDeviceProperties(0)["name"].decode()
-    train = read_split(ROOT, "train")
-    val = read_split(ROOT, "val")
-    if smoke:
-        train, val = train[:2], val[:2]
-    parent = ROOT / "results" / "boundary_model"
-    parent.mkdir(parents=True, exist_ok=True)
-    prefix = "smoke" if smoke else "full"
-    out = Path(mkdtemp(prefix=f"{prefix}_{os.getenv('SLURM_JOB_ID', 'local')}_", dir=parent))
     print(f"GPU: {gpu}\nOutput: {out}", flush=True)
 
     if args.mode == "gradient":

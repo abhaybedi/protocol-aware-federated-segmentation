@@ -29,7 +29,7 @@ def read_split(project, split):
     return [row for row in rows if row["split"] == split]
 
 
-def load_pair(project, row):
+def load_pair(project, row, *, keep_labels=False):
     ct, original, revised = (
         nib.load(project / row[column])
         for column in ("ct", "imagecas_mask", "imagecas_x_mask")
@@ -52,4 +52,5 @@ def load_pair(project, row):
         raise ValueError(f"Case {case}: ImageCAS has values outside 0 and 1.")
     if not np.isin(revised_data, np.arange(15)).all():
         raise ValueError(f"Case {case}: ImageCAS-X has values outside 0 through 14.")
-    return ct, original_data > 0, revised_data > 0, voxel_mm3
+    source = revised_data if keep_labels else revised_data > 0
+    return ct, original_data > 0, source, voxel_mm3
